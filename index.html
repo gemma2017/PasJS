@@ -1,7 +1,7 @@
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
-<html xmlns="http://www.w3.org/1999/xhtml">
+<!DOCTYPE html>
+<html lang="ru">
 <head>
-<meta http-equiv="content-type" content="text/html; charset=windows-1251" />
+<meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <title>Patience</title>
 <style type="text/css">
@@ -16,47 +16,80 @@ html, body {
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
+    background-color: #006400;
+    font-family: sans-serif;
 }
 .back {
     position: absolute;
     z-index: -1;
-    max-width: 100%;
-    max-height: 100vh;
-    margin: auto;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
     pointer-events: none;
+    opacity: 0.3;
+}
+.card, .nodrag {
+    position: absolute;
+    z-index: 100;
+    touch-action: none;
+    -webkit-user-drag: none;
+    max-width: 100%;
+    max-height: 100%;
 }
 .card {
-    position: absolute;
     cursor: pointer;
-    z-index: 100;
-    width: 70px;
-    min-width: 70px;
-    height: 100px;
-    min-height: 100px;
-    touch-action: none;
-    -webkit-user-drag: none;
 }
 .nodrag {
-    position: absolute;
     cursor: default;
     z-index: 0;
-    width: 70px;
-    min-width: 70px;
-    height: 100px;
-    min-height: 100px;
-    touch-action: none;
-    -webkit-user-drag: none;
+}
+#controls {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 1000;
+}
+#controls button {
+    height: 40px;
+    min-width: 80px;
+    font-size: 16px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    background: #fff;
+    cursor: pointer;
+    touch-action: manipulation;
+    font-weight: bold;
+}
+#controls button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+#History {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    width: calc(100% - 20px);
+    height: 36px;
+    font-size: 14px;
+    z-index: 1000;
+    border-radius: 6px;
+    border: 1px solid #ccc;
+    padding: 0 8px;
+    box-sizing: border-box;
+    background: rgba(255, 255, 255, 0.9);
 }
 </style>
-<script language="JavaScript" type="text/javascript">
-var Pas =
-{
+<script type="text/javascript">
+var Pas = {
     dragCursor: "move",
     stLeft: 50,
     stTop: 85,
     srcRow: 0,
-    imageWidth: 0,
-    imageHeight: 0,
+    imageWidth: 70,
+    imageHeight: 100,
     currentCard: 0,
     layout: null,
     offsetX: 0,
@@ -74,52 +107,159 @@ var Pas =
     grab: false,
     clientX: 0,
     clientY: 0,
+    placeholders: [],
+
+    updateDimensions: function() {
+        var w = window.innerWidth;
+        var h = window.innerHeight;
+
+        var maxW = Math.floor((w - 20) / 11);
+        var maxH = Math.floor((h - 100) / 8);
+
+        this.imageWidth = Math.min(maxW, Math.floor(maxH * 0.7));
+        this.imageHeight = Math.floor(this.imageWidth / 0.7);
+
+        if (this.imageWidth < 30) this.imageWidth = 30;
+        if (this.imageHeight < 43) this.imageHeight = 43;
+
+        var totalWidth = 12 * this.imageWidth;
+        this.stLeft = Math.floor((w - totalWidth) / 2);
+        if (this.stLeft < 10) this.stLeft = 10;
+
+        this.stTop = 80;
+
+        var cards = document.querySelectorAll('.card, .nodrag');
+        for (var i = 0; i < cards.length; i++) {
+            cards[i].style.width = this.imageWidth + 'px';
+            cards[i].style.height = this.imageHeight + 'px';
+        }
+
+        this.updatePlaceholders();
+        this.updateStaticElements(); // <-- ИСПРАВЛЕНИЕ: обновляем позиции подложек
+        
+        if (this.layout) {
+            this.repositionAll();
+        }
+    },
+
+    // Новая функция для синхронизации пустых ячеек (джокеры и сброс)
+    updateStaticElements: function() {
+        // Подложки для колонок сброса (rows 9, 10, 11, 12)
+        for (var i = 56; i < 60; i++) {
+            var img = document.images[String(i)];
+            if (img) {
+                img.style.left = (this.stLeft + this.imageWidth * 9.5) + "px";
+                img.style.top = (this.stTop + (i - 56) * this.imageHeight) + "px";
+            }
+        }
+        // Подложки для джокеров (rows 13, 14)
+        var img54 = document.images["54"];
+        if (img54) {
+            img54.style.left = (this.stLeft + this.imageWidth * 11) + "px";
+            img54.style.top = this.stTop + "px";
+        }
+        var img55 = document.images["55"];
+        if (img55) {
+            img55.style.left = (this.stLeft + this.imageWidth * 11) + "px";
+            img55.style.top = (this.stTop + this.imageHeight) + "px";
+        }
+    },
+
+    updatePlaceholders: function() {
+        for (var i = 0; i < 9; i++) {
+            if (this.placeholders[i]) {
+                this.placeholders[i].style.left = (this.stLeft + i * this.imageWidth) + "px";
+                this.placeholders[i].style.top = this.stTop + "px";
+                this.placeholders[i].style.width = this.imageWidth + "px";
+                this.placeholders[i].style.height = this.imageHeight + "px";
+            }
+        }
+    },
+
+    repositionAll: function() {
+        for (var row = 0; row < 15; row++) {
+            if (!this.layout[row]) continue;
+            for (var i = 0; i < this.layout[row].length; i++) {
+                var card = this.layout[row][i];
+                var img = document.images[String(card)];
+                if (!img) continue;
+                var l, t;
+                if (row < 9) {
+                    l = this.stLeft + this.imageWidth * row;
+                    t = this.stTop + this.imageHeight * i / 3;
+                } else {
+                    l = this.stLeft + this.imageWidth * 9.5;
+                    if (row < 13) {
+                        t = this.stTop + (row - 9) * this.imageHeight;
+                    } else {
+                        l = this.stLeft + this.imageWidth * 11;
+                        t = this.stTop + this.imageHeight * (row - 13);
+                    }
+                }
+                img.style.left = l + "px";
+                img.style.top = t + "px";
+                img.style.zIndex = i + 1;
+            }
+        }
+    },
 
     getRow: function(dragBegin) {
         var rx = this.clientX;
         var ry = this.clientY;
         var row = -1;
 
-        if (rx >= this.stLeft && rx < this.stLeft + this.imageWidth * 9) {
+        if (rx >= this.stLeft - this.imageWidth * 0.5 && rx < this.stLeft + this.imageWidth * 9 + this.imageWidth * 0.5) {
             row = Math.floor((rx - this.stLeft) / this.imageWidth);
+            if (row < 0) row = 0;
+            if (row > 8) row = 8;
+
             var y1 = this.stTop + this.imageHeight * (this.layout[row].length - 1) / 3;
-            if (dragBegin != 0 && (ry < y1 || ry >= y1 + this.imageHeight))
+            if (dragBegin !== 0 && (ry < y1 - this.imageHeight * 0.5 || ry >= y1 + this.imageHeight * 1.5)) {
                 row = -1;
-            return row;
-        }
-        if (rx >= (this.stLeft + this.imageWidth * 9.5) && rx < (this.stLeft + this.imageWidth * 10.5)) {
-            if (ry >= this.stTop && ry < this.stTop + this.imageHeight * 4) {
-                if (dragBegin == 0)
-                    row = Math.floor((ry - this.stTop) / this.imageHeight) + 9;
             }
             return row;
         }
-        if (ry >= this.stTop && ry < (this.stTop + this.imageHeight * 2) && (rx >= this.stLeft + this.imageWidth * 11) && (rx < this.stLeft + this.imageWidth * 12))
-            row = Math.floor((ry - this.stTop) / this.imageHeight) + 13;
-        return row;
+
+        if (rx >= this.stLeft + this.imageWidth * 9 && rx < this.stLeft + this.imageWidth * 11) {
+            if (ry >= this.stTop - this.imageHeight * 0.5 && ry < this.stTop + this.imageHeight * 4) {
+                if (dragBegin === 0) {
+                    row = Math.floor((ry - this.stTop) / this.imageHeight) + 9;
+                    if (row > 12) row = 12;
+                }
+            }
+            return row;
+        }
+
+        if (rx >= this.stLeft + this.imageWidth * 10.5 && rx < this.stLeft + this.imageWidth * 12.5) {
+            if (ry >= this.stTop - this.imageHeight * 0.5 && ry < this.stTop + this.imageHeight * 2.5) {
+                row = Math.floor((ry - this.stTop) / this.imageHeight) + 13;
+                if (row > 14) row = 14;
+                if (row < 13) row = 13;
+                return row;
+            }
+        }
+
+        return -1;
     },
 
     canPlace: function(row) {
-        var range;
-        var srcRange;
-        var suit;
-
+        var range, srcRange, suit;
         this.destRow = -1;
         this.nJokers = 0;
-        if (row == this.srcRow) {
-            return false;
-        }
+        
+        if (row == this.srcRow) return false;
+        
         if (row >= 13) {
             if (this.currentCard >= 52) {
-                this.destRow = this.layout[13].length == 0 ? 13 : 14;
+                this.destRow = (this.layout[13].length === 0) ? 13 : 14;
                 return true;
             }
             return false;
         }
+        
         if (row >= 9 && row < 13 && this.currentCard < 52) {
             row = (this.currentCard % 4) + 9;
-            if (this.layout[row].length == 0)
-                range = -1;
+            if (this.layout[row].length == 0) range = -1;
             else {
                 range = this.layout[row][this.layout[row].length - 1];
                 range = Math.floor(range / 4);
@@ -131,14 +271,12 @@ var Pas =
             }
             return false;
         }
+        
         if (row >= 0 && row < 9) {
             var cardSuit = this.currentCard % 4 < 2 ? 0 : 1;
             var cardRange = Math.floor(this.currentCard / 4);
-            if (this.layout[row].length == 0)
-                return this.currentCard < 52 ? true : false;
-
-            if (this.currentCard >= 52)
-                return this.layout[row].length != 0;
+            if (this.layout[row].length == 0) return this.currentCard < 52;
+            if (this.currentCard >= 52) return this.layout[row].length != 0;
 
             var underCard = this.layout[row][this.layout[row].length - 1];
             if (underCard >= 52) {
@@ -148,8 +286,7 @@ var Pas =
                     range = Math.floor(underCard / 4);
                     suit = underCard % 4 < 2 ? 0 : 1;
                     return suit != cardSuit && range - cardRange == 3;
-                }
-                else {
+                } else {
                     range = Math.floor(underCard / 4);
                     suit = underCard % 4 < 2 ? 0 : 1;
                     return suit == cardSuit && range - cardRange == 2;
@@ -158,8 +295,7 @@ var Pas =
             var dRange = Math.floor(underCard / 4) - cardRange;
             if (dRange == 1) {
                 return (underCard % 4 < 2 ? 0 : 1) != cardSuit;
-            }
-            else if (dRange == 2) {
+            } else if (dRange == 2) {
                 if ((underCard % 4 < 2 ? 0 : 1) == cardSuit) {
                     if (this.layout[13].length != 0 || this.layout[14].length != 0) {
                         this.nJokers = 1;
@@ -167,8 +303,7 @@ var Pas =
                     }
                 }
                 return false;
-            }
-            else if (dRange == 3) {
+            } else if (dRange == 3) {
                 if ((underCard % 4 < 2 ? 0 : 1) != cardSuit) {
                     if (this.layout[13].length != 0 && this.layout[14].length != 0) {
                         this.nJokers = 2;
@@ -185,40 +320,34 @@ var Pas =
             var row = this.getRow(0);
             if (row == -1) {
                 row = this.srcRow;
-            }
-            else if (!this.canPlace(row)) {
+            } else if (!this.canPlace(row)) {
                 row = this.srcRow;
-            }
-            else {
-                if (this.destRow != -1)
-                    row = this.destRow;
+            } else {
+                if (this.destRow != -1) row = this.destRow;
             }
 
             while (this.nJokers != 0) {
                 var jr = this.layout[13].length != 0 ? 13 : 14;
                 var jc = this.layout[jr].pop();
                 this.layout[row].push(jc);
-
                 this.setCardPlace(row);
 
-                while (this.histPos != this.hist.length)
-                    this.hist.pop();
+                while (this.histPos != this.hist.length) this.hist.pop();
                 this.hist.push(jr);
                 this.hist.push(row);
                 this.histPos += 2;
                 this.updateButtons();
                 this.makeHistStr();
                 this.updateCursor(this.srcRow);
-
                 this.nJokers--;
             }
 
             this.layout[row].push(this.currentCard);
             this.setCardPlace(row);
             this.targetObj = null;
+            
             if (row != this.srcRow) {
-                while (this.histPos != this.hist.length)
-                    this.hist.pop();
+                while (this.histPos != this.hist.length) this.hist.pop();
                 this.hist.push(this.srcRow);
                 this.hist.push(row);
                 this.histPos += 2;
@@ -232,13 +361,11 @@ var Pas =
                         if (cc < 52) {
                             this.layout[this.srcRow].push(cc);
                             break;
-                        }
-                        else {
-                            jr = this.layout[13].length == 0 ? 13 : 14;
+                        } else {
+                            var jr = this.layout[13].length == 0 ? 13 : 14;
                             this.layout[jr].push(cc);
                             this.setCardPlace(jr);
-                            while (this.histPos != this.hist.length)
-                                this.hist.pop();
+                            while (this.histPos != this.hist.length) this.hist.pop();
                             this.hist.push(this.srcRow);
                             this.hist.push(jr);
                             this.histPos += 2;
@@ -255,27 +382,19 @@ var Pas =
     updateCursor: function(row) {
         if (row < 9 && this.layout[row].length > 1) {
             var img = document.images[String(this.layout[row][this.layout[row].length - 1])];
-            img.style.cursor = this.dragCursor;
+            if (img) img.style.cursor = this.dragCursor;
         }
     },
 
     newLayout: function() {
-        document.images["bk"].style.left = 0 + "px";
-        document.images["bk"].style.top = 0 + "px";
-        document.images["bk"].style.zIndex = -1;
-        document.images["bk"].width = 1400;
-        document.images["bk"].height = 1000;
-
         var i, row, col, card, style;
         this.hist = new Array();
         this.histPos = 0;
         this.layout = new Array(15);
-        for (i = 0; i < 15; i++)
-            this.layout[i] = new Array();
+        for (i = 0; i < 15; i++) this.layout[i] = new Array();
 
         var cards = new Array(54);
-        for (i = 0; i < 54; i++)
-            cards[i] = i;
+        for (i = 0; i < 54; i++) cards[i] = i;
         for (i = 0; i < 54; i++) {
             var mod = i >= 45 ? 54 : 52;
             var r = Math.floor(Math.random() * 100000);
@@ -295,301 +414,253 @@ var Pas =
                 style.cursor = row == 5 ? this.dragCursor : "default";
             }
         }
-        for (i = 56; i < 60; i++) {
+        
+        this.updateStaticElements(); // Используем централизованную функцию
+        this.updateButtons();
+        this.makeHistStr();
+    },
 
+    initialize: function() {
+        document.addEventListener("touchstart", this.onLeftButtonDown, { passive: false });
+        document.addEventListener("touchend", this.onLeftButtonUp, { passive: false });
+        document.addEventListener("touchcancel", this.onLeftButtonUp, { passive: false });
+        document.addEventListener("touchmove", this.onMouseMove, { passive: false });
+        document.addEventListener("mousedown", this.onLeftButtonDown, false);
+        document.addEventListener("mouseup", this.onLeftButtonUp, false);
+        document.addEventListener("mousemove", this.onMouseMove, false);
+        
+        window.addEventListener("resize", function() {
+            if (!Pas.grab && Pas.layout) {
+                Pas.updateDimensions();
+            }
+        });
+        
+        this.charTab = new Array('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F');
+        
+        for (var i = 0; i < 9; i++) {
+            var d = document.createElement('DIV');
+            d.style.position = 'absolute';
+            d.style.border = "solid 1px rgba(255,255,255,0.3)";
+            d.style.borderRadius = "5px";
+            d.style.zIndex = 0;
+            d.style.pointerEvents = "none";
+            document.body.appendChild(d);
+            this.placeholders.push(d);
+        }
+        
+        this.updateDimensions();
+        this.newLayout();
+    },
 
-style = document.images[String(i)].style;
-style.top = (this.stTop + this.imageHeight * (i - 56)) + "px";
-style.left = (this.stLeft + this.imageWidth * 9.5) + "px";
-style.zIndex = 0;
-}
-document.images["54"].style.left = (this.stLeft + this.imageWidth * 11) + "px";
-document.images["54"].style.top = this.stTop + "px";
-document.images["54"].style.zIndex = 0;
-document.images["54"].style.cursor = this.dragCursor;
-document.images["55"].style.left = (this.stLeft + this.imageWidth * 11) + "px";
-document.images["55"].style.top = (this.stTop + this.imageHeight) + "px";
-document.images["55"].style.zIndex = 0;
-document.images["55"].style.cursor = this.dragCursor;
-this.updateButtons();
-this.makeHistStr();
-},
-initialize: function() {
-document.addEventListener("touchstart", this.onLeftButtonDown, { passive: false });
-document.addEventListener("touchend", this.onLeftButtonUp, { passive: false });
-document.addEventListener("touchcancel", this.onLeftButtonUp, { passive: false });
-document.addEventListener("touchmove", this.onMouseMove, { passive: false });
-document.addEventListener("mousedown", this.onLeftButtonDown, false);
-document.addEventListener("mouseup", this.onLeftButtonUp, false);
-document.addEventListener("mousemove", this.onMouseMove, false);
-this.imageWidth = document.images["0"].width || 70;
-this.imageHeight = document.images["0"].height || 100;
-this.charTab = new Array('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F');
-this.newLayout();
-var par = document.images["0"].parentNode;
-for (var i = 1; i <= 9; i++) {
-var d = document.createElement('DIV');
-d.style.position = 'absolute';
-d.style.left = this.stLeft + (i - 1) * this.imageWidth + "px";
-d.style.top = this.stTop + "px";
-d.style.border = "solid 1px black";
-d.style.width = this.imageWidth - 1 + "px";
-d.style.height = this.imageHeight + "px";
-d.style.zIndex = 0;
-par.insertBefore(d, document.images["0"]);
-}
-},
-grabCard: function(e) {
-var row = this.getRow(1);
-if (row == -1) {
-return;
-}
-if (this.layout[row].length == 0)
-return;
-this.targetObj = window.event ? event.srcElement : e.target;
-if (this.targetObj && this.targetObj.className == "card") {
-this.srcRow = row;
-this.targetObj.style.zIndex = 200;
-if (isNaN(parseInt(this.targetObj.style.left))) {
-this.targetObj.style.left = "0px";
-}
-if (isNaN(parseInt(this.targetObj.style.top))) {
-this.targetObj.style.top = "0px";
-}
-this.offsetX = parseInt(this.targetObj.style.left);
-this.offsetY = parseInt(this.targetObj.style.top);
-this.x = this.clientX;
-this.y = this.clientY;
-this.currentCard = this.layout[row].pop();
-if (e.cancelable)
-e.preventDefault();
-}
-else {
-this.targetObj = null;
-this.grab = false;
-}
-},
-moveCard: function(e) {
-if (this.targetObj != null) {
-if (e.cancelable) {
-e.preventDefault();
-}
-this.targetObj.style.left = (this.offsetX + this.clientX - this.x) + "px";
-this.targetObj.style.top = (this.offsetY + this.clientY - this.y) + "px";
-}
-return false;
-},
-setCardPlace: function(row) {
-var l, t;
-if (row < 9) {
-l = this.stLeft + this.imageWidth * row;
-t = this.stTop + this.imageHeight * (this.layout[row].length - 1) / 3;
-}
-else {
-l = this.stLeft + this.imageWidth * 9.5;
-if (row < 13)
-t = this.stTop + (row - 9) * this.imageHeight;
-else {
-l = this.stLeft + this.imageWidth * 11;
-t = this.stTop + this.imageHeight * (row - 13);
-}
-}
-var img = document.images[String(this.layout[row][this.layout[row].length - 1])];
-img.style.left = l + "px";
-img.style.top = t + "px";
-img.style.zIndex = this.layout[row].length;
-img.style.cursor = row >= 9 && row < 13 ? "default" : this.dragCursor;
-if (row < 9 && this.layout[row].length > 1) {
-img = document.images[String(this.layout[row][this.layout[row].length - 2])];
-img.style.cursor = "default";
-}
-},
-goBack: function() {
-if (this.histPos > 1) {
-var card;
-var row = this.hist[this.histPos - 2];
-var prevRow = this.hist[this.histPos - 1];
-var tmpf = function(pas) {
-card = pas.layout[prevRow].pop();
-pas.histPos -= 2;
-pas.layout[row].push(card);
-pas.setCardPlace(row);
-pas.updateButtons();
-pas.updateCursor(prevRow);
+    grabCard: function(e) {
+        var row = this.getRow(1);
+        if (row == -1 || this.layout[row].length == 0) return;
+        
+        this.targetObj = e.target;
+        if (this.targetObj && this.targetObj.className === "card") {
+            this.srcRow = row;
+            this.targetObj.style.zIndex = 200;
+            if (isNaN(parseInt(this.targetObj.style.left))) this.targetObj.style.left = "0px";
+            if (isNaN(parseInt(this.targetObj.style.top))) this.targetObj.style.top = "0px";
+            
+            this.offsetX = parseInt(this.targetObj.style.left);
+            this.offsetY = parseInt(this.targetObj.style.top);
+            this.x = this.clientX;
+            this.y = this.clientY;
+            this.currentCard = this.layout[row].pop();
+            if (e.cancelable) e.preventDefault();
+        } else {
+            this.targetObj = null;
+            this.grab = false;
+        }
+    },
+
+    moveCard: function(e) {
+        if (this.targetObj != null) {
+            if (e.cancelable) e.preventDefault();
+            this.targetObj.style.left = (this.offsetX + this.clientX - this.x) + "px";
+            this.targetObj.style.top = (this.offsetY + this.clientY - this.y) + "px";
+        }
+        return false;
+    },
+
+    setCardPlace: function(row) {
+        var l, t;
+        if (row < 9) {
+            l = this.stLeft + this.imageWidth * row;
+            t = this.stTop + this.imageHeight * (this.layout[row].length - 1) / 3;
+        } else {
+            l = this.stLeft + this.imageWidth * 9.5;
+            if (row < 13) {
+                t = this.stTop + (row - 9) * this.imageHeight;
+            } else {
+                l = this.stLeft + this.imageWidth * 11;
+                t = this.stTop + this.imageHeight * (row - 13);
+            }
+        }
+        var img = document.images[String(this.layout[row][this.layout[row].length - 1])];
+        if (img) {
+            img.style.left = l + "px";
+            img.style.top = t + "px";
+            img.style.zIndex = this.layout[row].length;
+            img.style.cursor = row >= 9 && row < 13 ? "default" : this.dragCursor;
+        }
+        if (row < 9 && this.layout[row].length > 1) {
+            img = document.images[String(this.layout[row][this.layout[row].length - 2])];
+            if (img) img.style.cursor = "default";
+        }
+    },
+
+    goBack: function() {
+        if (this.histPos > 1) {
+            var card, row = this.hist[this.histPos - 2], prevRow = this.hist[this.histPos - 1];
+            var tmpf = function(pas) {
+                card = pas.layout[prevRow].pop();
+                pas.histPos -= 2;
+                pas.layout[row].push(card);
+                pas.setCardPlace(row);
+                pas.updateButtons();
+                pas.updateCursor(prevRow);
+            };
+            tmpf(this);
+            while (this.hist.length >= 2) {
+                row = this.hist[this.histPos - 2];
+                prevRow = this.hist[this.histPos - 1];
+                if (row >= 13 && row < 17 && prevRow < 9) tmpf(this);
+                else break;
+            }
+        }
+    },
+
+    goAhead: function() {
+        while (this.histPos < this.hist.length) {
+            var prevRow = this.hist[this.histPos];
+            var row = this.hist[this.histPos + 1];
+            var card = this.layout[prevRow].pop();
+            this.histPos += 2;
+            this.layout[row].push(card);
+            this.setCardPlace(row);
+            this.updateButtons();
+            this.updateCursor(prevRow);
+            if (card < 52) break;
+        }
+    },
+
+    updateButtons: function() {
+        var btn = document.getElementById("btnBack");
+        if (btn != null) btn.disabled = this.histPos == 0;
+        btn = document.getElementById("btnForward");
+        if (btn != null) btn.disabled = this.histPos == this.hist.length;
+    },
+
+    makeHistStr: function() {
+        var histTxt = document.getElementById("History");
+        if (histTxt != null) {
+            this.histStr = "";
+            for (var i = 0; i < this.hist.length; i++) {
+                this.histStr += this.charTab[this.hist[i]];
+            }
+            histTxt.value = this.histStr;
+        }
+    },
+
+    setLayout: function(str) {
+        this.hist = new Array();
+        this.histPos = 0;
+        var i = 0;
+        while (str[i] != ":" && i < str.length) i++;
+        while (i < str.length) {
+            var s1 = str.charAt(i * 2);
+            s1 = s1 >= 'A' ? s1.charCodeAt(0) - 65 + 10 : s1 - '0';
+            var s2 = str.charAt(i * 2 + 1);
+            s2 = s2 >= 'A' ? s2.charCodeAt(0) - 65 + 10 : s2 - '0';
+            this.hist.push(s1);
+            this.hist.push(s2);
+            i += 2;
+        }
+        this.updateButtons();
+        this.makeHistStr();
+    },
+
+    onMouseMove: function(e) {
+        if (e.targetTouches != null) {
+            if (e.cancelable) e.preventDefault();
+            if (!Pas.grab || e.targetTouches.length == 0) return;
+            Pas.clientX = e.targetTouches[0].clientX;
+            Pas.clientY = e.targetTouches[0].clientY;
+            return Pas.moveCard(e);
+        } else {
+            if (!Pas.grab) return;
+            Pas.clientX = e.clientX;
+            Pas.clientY = e.clientY;
+            return Pas.moveCard(e);
+        }
+    },
+
+    onLeftButtonDown: function(e) {
+        if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "BUTTON")) return;
+        
+        if (e.targetTouches != null) {
+            if (e.cancelable) e.preventDefault();
+            if (e.targetTouches.length == 0) return;
+            var tx = e.targetTouches[0].clientX;
+            var ty = e.targetTouches[0].clientY;
+            if (ty <= Pas.stTop || tx > Pas.stLeft + Pas.imageWidth * 12 || tx < Pas.stLeft) return;
+            Pas.clientX = tx;
+            Pas.clientY = ty;
+            if (!Pas.grab) {
+                Pas.grab = true;
+                Pas.grabCard(e);
+            }
+        } else {
+            if (e.clientY <= Pas.stTop || e.clientX > Pas.stLeft + Pas.imageWidth * 12 || e.clientX < Pas.stLeft) return;
+            e.preventDefault();
+            Pas.clientX = e.clientX;
+            Pas.clientY = e.clientY;
+            if (!Pas.grab) {
+                Pas.grab = true;
+                Pas.grabCard(e);
+            }
+        }
+    },
+
+    onLeftButtonUp: function(e) {
+        if (Pas.grab) {
+            Pas.grab = false;
+            Pas.dropCard(e);
+        }
+    },
+
+    makeLayout: function(number) {
+        var i, row, col, card, style;
+        this.hist = new Array();
+        this.histPos = 0;
+        this.layout = new Array(15);
+        for (i = 0; i < 15; i++) this.layout[i] = new Array();
+        
+        var cards;
+        if (number == 1) cards = [40,49,20,19,32,26,38,24,39,31,1,16,47,29,17,18,23,15,9,25,46,37,41,30,42,27,44,14,28,48,3,36,10,11,43,12,34,7,51,33,5,35,8,0,21,52,2,22,13,50,6,45,53,4];
+        else if (number == 2) cards = [20,0,5,46,29,12,37,43,24,21,48,49,14,32,10,41,50,36,34,22,33,25,40,18,1,31,7,45,8,28,13,51,42,2,23,3,4,15,27,26,11,16,9,47,35,17,6,30,38,52,19,53,44,39];
+        else if (number == 3) cards = [18,11,42,37,15,4,47,9,2,32,6,5,16,38,27,24,17,21,29,35,1,45,46,13,44,34,14,3,25,49,26,51,19,40,39,31,48,36,43,41,20,10,30,7,33,23,8,0,28,52,53,12,22,50];
+        
+        for (row = 0; row < 6; row++) {
+            for (col = 0; col < 9; col++) {
+                card = row * 9 + col;
+                this.layout[col].push(cards[card]);
+                style = document.images[String(cards[card])].style;
+                style.top = (this.stTop + row * this.imageHeight / 3) + "px";
+                style.left = (this.stLeft + col * this.imageWidth) + "px";
+                style.zIndex = row + 1;
+                style.cursor = row == 5 ? this.dragCursor : "default";
+            }
+        }
+        
+        this.updateStaticElements(); // Используем централизованную функцию
+        this.updateButtons();
+        this.makeHistStr();
+    }
 };
-tmpf(this);
-while (this.hist.length >= 2) {
-row = this.hist[this.histPos - 2];
-prevRow = this.hist[this.histPos - 1];
-if (row >= 13 && row < 17 && prevRow < 9)
-tmpf(this);
-else
-break;
-}
-}
-},
-goAhead: function() {
-while (this.histPos < this.hist.length) {
-var prevRow = this.hist[this.histPos];
-var row = this.hist[this.histPos + 1];
-var card = this.layout[prevRow].pop();
-this.histPos += 2;
-this.layout[row].push(card);
-this.setCardPlace(row);
-this.updateButtons();
-this.updateCursor(prevRow);
-if (card < 52)
-break;
-}
-},
-updateButtons: function() {
-var btn = document.getElementById("btnBack");
-if (btn != null)
-btn.disabled = this.histPos == 0;
-btn = document.getElementById("btnForward");
-if (btn != null)
-btn.disabled = this.histPos == this.hist.length;
-},
-layout1: function() {},
-layout2: function() {},
-layout3: function() {},
-giveUp: function() {},
-makeHistStr: function() {
-var histTxt = document.getElementById("History");
-if (histTxt != null) {
-this.histStr = "";
-for (var i = 0; i < this.hist.length; i++) {
-this.histStr += this.charTab[this.hist[i]];
-}
-histTxt.value = this.histStr;
-}
-},
-setLayout: function(str) {
-this.hist = new Array();
-this.histPos = 0;
-var i, j;
-for (i = 0; i < 9; i++)
-for (j = 0; j < 6; j++) {
-var index = (j * 9 + i) * 2;
-var card = Number(str.slice(index, index + 2));
-}
-i = 0;
-while (str[i] != ":" && i < str.length)
-i++;
-while (i < str.length) {
-var s1 = str.charAt(i * 2);
-s1 = s1 >= 'A' ? s1 - 'A' + 10 : s1 - '0';
-var s2 = str.charAt(i * 2 + 1);
-s2 = s2 >= 'A' ? s2 - 'A' + 10 : s2 - '0';
-this.hist.push(s1);
-this.hist.push(s2);
-i += 2;
-}
-this.updateButtons();
-this.makeHistStr();
-},
-onMouseMove: function(e) {
-if (e.targetTouches != null) {
-if (e.cancelable) {
-e.preventDefault();
-}
-if (!Pas.grab || e.targetTouches.length == 0) {
-return;
-}
-Pas.clientX = e.targetTouches[0].clientX;
-Pas.clientY = e.targetTouches[0].clientY;
-return Pas.moveCard(e);
-}
-else {
-if (!Pas.grab) {
-return;
-}
-Pas.clientX = e.clientX;
-Pas.clientY = e.clientY;
-return Pas.moveCard(e);
-}
-},
-onLeftButtonDown: function(e) {
-if (e.target && e.target.tagName === "INPUT") {
-return;
-}
-if (e.targetTouches != null) {
-if (e.cancelable) {
-e.preventDefault();
-}
-if (e.targetTouches.length == 0) return;
-var tx = e.targetTouches[0].clientX;
-var ty = e.targetTouches[0].clientY;
-if (ty <= Pas.stTop || tx > Pas.stLeft + Pas.imageWidth * 12 || tx < Pas.stLeft)
-return;
-Pas.clientX = tx;
-Pas.clientY = ty;
-if (!Pas.grab) {
-Pas.grab = true;
-Pas.grabCard(e);
-}
-}
-else {
-if (e.clientY <= Pas.stTop || e.clientX > Pas.stLeft + Pas.imageWidth * 12 || e.clientX < Pas.stLeft)
-return;
-e.preventDefault();
-Pas.clientX = e.clientX;
-Pas.clientY = e.clientY;
-if (!Pas.grab) {
-Pas.grab = true;
-Pas.grabCard(e);
-}
-}
-},
-onLeftButtonUp: function(e) {
-if (Pas.grab) {
-Pas.grab = false;
-Pas.dropCard(e);
-}
-},
-makeLayout: function(number) {
-var i, row, col, card, style;
-this.hist = new Array();
-this.histPos = 0;
-this.layout = new Array(15);
-for (i = 0; i < 15; i++)
-this.layout[i] = new Array();
-var cards;
-if (number == 1)
-cards = new Array(40,49,20,19,32,26,38,24,39,31,1,16,47,29,17,18,23,15,9,25,46,37,41,30,42,27,44,14,28,48,3,36,10,11,43,12,34,7,51,33,5,35,8,0,21,52,2,22,13,50,6,45,53,4);
-else if (number == 2)
-cards = new Array(20,0,5,46,29,12,37,43,24,21,48,49,14,32,10,41,50,36,34,22,33,25,40,18,1,31,7,45,8,28,13,51,42,2,23,3,4,15,27,26,11,16,9,47,35,17,6,30,38,52,19,53,44,39);
-else if (number == 3)
-cards = new Array(18,11,42,37,15,4,47,9,2,32,6,5,16,38,27,24,17,21,29,35,1,45,46,13,44,34,14,3,25,49,26,51,19,40,39,31,48,36,43,41,20,10,30,7,33,23,8,0,28,52,53,12,22,50);
-for (row = 0; row < 6; row++) {
-for (col = 0; col < 9; col++) {
-card = row * 9 + col;
-this.layout[col].push(cards[card]);
-style = document.images[String(cards[card])].style;
-style.top = (this.stTop + row * this.imageHeight / 3) + "px";
-style.left = (this.stLeft + col * this.imageWidth) + "px";
-style.zIndex = row + 1;
-style.cursor = row == 5 ? this.dragCursor : "default";
-}
-}
-for (i = 56; i < 60; i++) {
-style = document.images[String(i)].style;
-style.top = (this.stTop + this.imageHeight * (i - 56)) + "px";
-style.left = (this.stLeft + this.imageWidth * 9.5) + "px";
-style.zIndex = 0;
-}
-document.images["54"].style.left = (this.stLeft + this.imageWidth * 11) + "px";
-document.images["54"].style.top = this.stTop + "px";
-document.images["54"].style.zIndex = 0;
-document.images["54"].style.cursor = this.dragCursor;
-document.images["55"].style.left = (this.stLeft + this.imageWidth * 11) + "px";
-document.images["55"].style.top = (this.stTop + this.imageHeight) + "px";
-document.images["55"].style.zIndex = 0;
-document.images["55"].style.cursor = this.dragCursor;
-this.updateButtons();
-this.makeHistStr();
-}
-}
+
 function buttonClick() { if (confirm("New layout ?")) Pas.newLayout(); }
 function onBack() { Pas.goBack(); }
 function onForward() { Pas.goAhead(); }
@@ -597,101 +668,82 @@ function on1() { if (confirm("New layout ?")) Pas.makeLayout(1); }
 function on2() { if (confirm("New layout ?")) Pas.makeLayout(2); }
 function on3() { if (confirm("New layout ?")) Pas.makeLayout(3); }
 function onGiveUp() { Pas.giveUp(); }
-
 </script>
-
-<head>
-<meta http-equiv="content-type" content="text/html; charset=windows-1251" />
-<title>Patience</title>
+</head>
 <body onLoad="Pas.initialize()">
-<P>
-<FORM>
-<INPUT TYPE="button" VALUE="New" onClick='buttonClick()' style="height:40px; width:90px; font-size : 30px;position: absolute; left: 950px; top: 300px;">
-<INPUT TYPE="button" id = "btnBack" 	VALUE="<=" onClick='onBack()'  style="height:40px; width:90px; font-size : 30px;position: absolute; left: 825px; top: 340px;">
-<INPUT TYPE="button" id = "btnForward" 	VALUE="=>" onClick='onForward()' style="height:40px; width:90px; font-size : 30px;position: absolute; left: 825px; top: 380px;">
-<INPUT TYPE="button" VALUE="1" onClick='on1()' style="height:40px; width:90px; font-size : 30px;position: absolute; left: 825px; top: 420px;">
-<INPUT TYPE="button" VALUE="2" onClick='on2()' style="height:40px; width:90px; font-size : 30px;position: absolute; left: 825px; top: 460px;">
-<INPUT TYPE="button" VALUE="3" onClick='on3()' style="height:40px; width:90px; font-size : 30px;position: absolute; left: 825px; top: 500px;">
-</FORM>
-</P>
 
-<img src="image/A1.bmp" name = "0" class="card"></img>
-<img src="image/A2.bmp" name = "1" class="card"></img>
-<img src="image/A3.bmp" name = "2" class="card"></img>
-<img src="image/A4.bmp" name = "3" class="card"></img>
+<div id="controls">
+    <button onclick="buttonClick()">New</button>
+    <button id="btnBack" onclick="onBack()" disabled>&lt;=</button>
+    <button id="btnForward" onclick="onForward()" disabled>=&gt;</button>
+    <button onclick="on1()">1</button>
+    <button onclick="on2()">2</button>
+    <button onclick="on3()">3</button>
+</div>
 
+<input type="text" id="History" readonly />
 
-<img src="image/21.bmp" name = "4" class="card"></img>
-<img src="image/22.bmp" name = "5" class="card"></img>
-<img src="image/23.bmp" name = "6" class="card"></img>
-<img src="image/24.bmp" name = "7" class="card"></img>
+<img src="image/A1.bmp" name="0" class="card" />
+<img src="image/A2.bmp" name="1" class="card" />
+<img src="image/A3.bmp" name="2" class="card" />
+<img src="image/A4.bmp" name="3" class="card" />
+<img src="image/21.bmp" name="4" class="card" />
+<img src="image/22.bmp" name="5" class="card" />
+<img src="image/23.bmp" name="6" class="card" />
+<img src="image/24.bmp" name="7" class="card" />
+<img src="image/31.bmp" name="8" class="card" />
+<img src="image/32.bmp" name="9" class="card" />
+<img src="image/33.bmp" name="10" class="card" />
+<img src="image/34.bmp" name="11" class="card" />
+<img src="image/41.bmp" name="12" class="card" />
+<img src="image/42.bmp" name="13" class="card" />
+<img src="image/43.bmp" name="14" class="card" />
+<img src="image/44.bmp" name="15" class="card" />
+<img src="image/51.bmp" name="16" class="card" />
+<img src="image/52.bmp" name="17" class="card" />
+<img src="image/53.bmp" name="18" class="card" />
+<img src="image/54.bmp" name="19" class="card" />
+<img src="image/61.bmp" name="20" class="card" />
+<img src="image/62.bmp" name="21" class="card" />
+<img src="image/63.bmp" name="22" class="card" />
+<img src="image/64.bmp" name="23" class="card" />
+<img src="image/71.bmp" name="24" class="card" />
+<img src="image/72.bmp" name="25" class="card" />
+<img src="image/73.bmp" name="26" class="card" />
+<img src="image/74.bmp" name="27" class="card" />
+<img src="image/81.bmp" name="28" class="card" />
+<img src="image/82.bmp" name="29" class="card" />
+<img src="image/83.bmp" name="30" class="card" />
+<img src="image/84.bmp" name="31" class="card" />
+<img src="image/91.bmp" name="32" class="card" />
+<img src="image/92.bmp" name="33" class="card" />
+<img src="image/93.bmp" name="34" class="card" />
+<img src="image/94.bmp" name="35" class="card" />
+<img src="image/101.bmp" name="36" class="card" />
+<img src="image/102.bmp" name="37" class="card" />
+<img src="image/103.bmp" name="38" class="card" />
+<img src="image/104.bmp" name="39" class="card" />
+<img src="image/J1.bmp" name="40" class="card" />
+<img src="image/J2.bmp" name="41" class="card" />
+<img src="image/J3.bmp" name="42" class="card" />
+<img src="image/J4.bmp" name="43" class="card" />
+<img src="image/Q1.bmp" name="44" class="card" />
+<img src="image/Q2.bmp" name="45" class="card" />
+<img src="image/Q3.bmp" name="46" class="card" />
+<img src="image/Q4.bmp" name="47" class="card" />
+<img src="image/K1.bmp" name="48" class="card" />
+<img src="image/K2.bmp" name="49" class="card" />
+<img src="image/K3.bmp" name="50" class="card" />
+<img src="image/K4.bmp" name="51" class="card" />
+<img src="image/Joker1.bmp" name="52" class="card" />
+<img src="image/Joker1.bmp" name="53" class="card" />
+<img src="image/JP1.bmp" name="54" class="nodrag" />
+<img src="image/JP1.bmp" name="55" class="nodrag" />
+<img src="image/01.bmp" name="56" class="nodrag" />
+<img src="image/02.bmp" name="57" class="nodrag" />
+<img src="image/03.bmp" name="58" class="nodrag" />
+<img src="image/04.bmp" name="59" class="nodrag" />
+<img src="image/back0.jpg" name="bk" class="back" />
 
-<img src="image/31.bmp" name = "8" class="card"></img>
-<img src="image/32.bmp" name = "9" class="card"></img>
-<img src="image/33.bmp" name = "10" class="card"></img>
-<img src="image/34.bmp" name = "11" class="card"></img>
-
-<img src="image/41.bmp" name = "12" class="card"></img>
-<img src="image/42.bmp" name = "13" class="card"></img>
-<img src="image/43.bmp" name = "14" class="card"></img>
-<img src="image/44.bmp" name = "15" class="card"></img>
-
-<img src="image/51.bmp" name = "16" class="card"></img>
-<img src="image/52.bmp" name = "17" class="card"></img>
-<img src="image/53.bmp" name = "18" class="card"></img>
-<img src="image/54.bmp" name = "19" class="card"></img>
-
-<img src="image/61.bmp" name = "20" class="card"></img>
-<img src="image/62.bmp" name = "21" class="card"></img>
-<img src="image/63.bmp" name = "22" class="card"></img>
-<img src="image/64.bmp" name = "23" class="card"></img>
-
-<img src="image/71.bmp" name = "24" class="card"></img>
-<img src="image/72.bmp" name = "25" class="card"></img>
-<img src="image/73.bmp" name = "26" class="card"></img>
-<img src="image/74.bmp" name = "27" class="card"></img>
-
-<img src="image/81.bmp" name = "28" class="card"></img>
-<img src="image/82.bmp" name = "29" class="card"></img>
-<img src="image/83.bmp" name = "30" class="card"></img>
-<img src="image/84.bmp" name = "31" class="card"></img>
-
-<img src="image/91.bmp" name = "32" class="card"></img>
-<img src="image/92.bmp" name = "33" class="card"></img>
-<img src="image/93.bmp" name = "34" class="card"></img>
-<img src="image/94.bmp" name = "35" class="card"></img>
-
-<img src="image/101.bmp" name = "36" class="card"></img>
-<img src="image/102.bmp" name = "37" class="card"></img>
-<img src="image/103.bmp" name = "38" class="card"></img>
-<img src="image/104.bmp" name = "39" class="card"></img>
-
-<img src="image/J1.bmp" name = "40" class="card"></img>
-<img src="image/J2.bmp" name = "41" class="card"></img>
-<img src="image/J3.bmp" name = "42" class="card"></img>
-<img src="image/J4.bmp" name = "43" class="card"></img>
-
-
-<img src="image/Q1.bmp" name = "44" class="card"></img>
-<img src="image/Q2.bmp" name = "45" class="card"></img>
-<img src="image/Q3.bmp" name = "46" class="card"></img>
-<img src="image/Q4.bmp" name = "47" class="card"></img>
-
-<img src="image/K1.bmp" name = "48" class="card"></img>
-<img src="image/K2.bmp" name = "49" class="card"></img>
-<img src="image/K3.bmp" name = "50" class="card"></img>
-<img src="image/K4.bmp" name = "51" class="card"></img>
-
-<img src="image/Joker1.bmp" name = "52" class="card"></img>
-<img src="image/Joker1.bmp" name = "53" class="card"></img>
-
-<img src="image/JP1.bmp" name = "54" class="nodrag"></img>
-<img src="image/JP1.bmp" name = "55" class="nodrag"></img>
-
-<img src="image/01.bmp" name = "56" class="nodrag"></img>
-<img src="image/02.bmp" name = "57" class="nodrag"></img>
-<img src="image/03.bmp" name = "58" class="nodrag"></img>
-<img src="image/04.bmp" name = "59" class="nodrag"></img>
-<img src="image/back0.jpg" name = "bk" class="back"></img>
-</BODY>
+</body>
 </html>
